@@ -484,6 +484,42 @@
 
 <div class="divider"></div>
 
+<!-- PARZIALI SET -->
+<div class="section">
+  <div class="section-title">Parziali set</div>
+  <div class="theme-card">
+
+    <div class="lay-hint">Dopo "Fine Set" nel Control compare sopra il punteggio il risultato di ogni set (fino a 5). Si sposta da «Posizioni e adattamento» → Parziali set.</div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-label">🏁 Mostra parziali set</span>
+      <div class="ctrl-right">
+        <input type="checkbox" class="frame-check" id="tc-sets-show" checked>
+      </div>
+    </div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-label">🎨 Numero vincitore come accento</span>
+      <div class="ctrl-right">
+        <input type="checkbox" class="frame-check" id="tc-setwin-auto" checked onchange="setWinAutoToggle()">
+      </div>
+    </div>
+
+    <div class="ctrl-row" id="row-setwin">
+      <span class="ctrl-label">🎨 Colore numero vincitore</span>
+      <div class="ctrl-right">
+        <input type="color" class="color-input" id="tc-setwin" value="#f0a500"
+          oninput="syncHex('tc-setwin','th-setwin')">
+        <input type="text" class="hex-input" id="th-setwin" value="#f0a500" maxlength="7"
+          oninput="syncColor('th-setwin','tc-setwin')">
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="divider"></div>
+
 <!-- CORNICE -->
 <div class="section">
   <div class="section-title">Cornice</div>
@@ -692,6 +728,7 @@
     teamText: '#ffffff', scoreText: '#1a1a1a', font: 'Barlow Condensed',
     scoreSize: 48, nameSize: 28, sbHeight: 74, opacityScore: 100, opacityNames: 100,
     compColor: '#ffffff', opacityComp: 100, opacitySponsor: 100,
+    showSets: true, setWinAuto: true, setWinColor: '#f0a500',
     frameOn: false, frameTop: 0, frameBottom: 0, frameLeft: 0, frameRight: 0,
     frameRadius: 0, frameLine: 0, frameColor: '#000000'
   };
@@ -830,6 +867,9 @@
       compColor:      document.getElementById('tc-compcolor').value,
       opacityComp:    parseInt(document.getElementById('tc-opacity-comp').value),
       opacitySponsor: parseInt(document.getElementById('tc-opacity-sponsor').value),
+      showSets:       document.getElementById('tc-sets-show').checked,
+      setWinAuto:     document.getElementById('tc-setwin-auto').checked,
+      setWinColor:    document.getElementById('tc-setwin').value,
       frameOn:     document.getElementById('tc-frame-on').checked,
       frameTop:    parseInt(document.getElementById('tc-frame-top').value),
       frameBottom: parseInt(document.getElementById('tc-frame-bottom').value),
@@ -884,6 +924,12 @@
       document.getElementById('tv-opacity-' + k).textContent = document.getElementById('tc-opacity-' + k).value + '%';
     });
 
+    // parziali set
+    document.getElementById('tc-sets-show').checked = (t.showSets !== false);
+    document.getElementById('tc-setwin-auto').checked = (t.setWinAuto !== false);
+    sc('tc-setwin', 'th-setwin', t.setWinColor || d.setWinColor);
+    window.setWinAutoToggle();
+
     // cornice
     document.getElementById('tc-frame-on').checked = (t.frameOn === true);
     [['top','frameTop'],['bottom','frameBottom'],['left','frameLeft'],['right','frameRight'],['radius','frameRadius'],['line','frameLine']].forEach(([k, key]) => {
@@ -919,6 +965,7 @@
   const LAYOUT_ITEMS = [
     // [sigla, nome, ha la dimensione, [xMin, xMax, yMin, yMax]]: i limiti tengono il blocco dentro lo schermo (gli stessi usa l'overlay)
     ['sb',   '📊 Segnapunti',                  true,  [-500, 500, -900, 40]],
+    ['ps',   '🏁 Parziali set',                true,  [-600, 600, -900, 6]],
     ['comp', '🏆 Competizione',                true,  [-40, 1200, -32, 800]],
     ['sp',   '🏷 Sponsor in alto a destra',    true,  [-1200, 40, -28, 800]],
     ['tk',   '📢 Notizie (striscia in basso)', true,  [-500, 500, -900, 4]],
@@ -1019,6 +1066,11 @@
     layoutSummaries();
     layoutSendLive();
   };
+
+  window.setWinAutoToggle = function() {
+    document.getElementById('row-setwin').style.opacity = document.getElementById('tc-setwin-auto').checked ? '0.45' : '1';
+  };
+  window.setWinAutoToggle();
 
   window.layoutResetItem = function(k) {
     setSl(k, 'x', 0, 'px'); setSl(k, 'y', 0, 'px');

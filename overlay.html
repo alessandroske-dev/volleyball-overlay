@@ -32,6 +32,8 @@
     --pc-x: 0px;   --pc-y: 0px;
     /* Competizione e sponsor: opacità del blocco (0-1) e colore del testo della competizione, dal tema */
     --comp-op: 1;  --sp-op: 1;  --comp-color: #ffffff;
+    /* Parziali set: posizione/scala (da tema.html), spazio che il banner cede alla striscia, colore del numero vincitore */
+    --ps-x: 0px;   --ps-y: 0px;   --ps-s: 1;   --ps-lift: 0px;   --ps-win: var(--ov-accent);
     /* Larghezza/altezza di riferimento della scena: se la scena viene adattata alla finestra valgono 1920px/1080px (le imposta lo script) */
     --sw: 100vw;   --sh: 100vh;
   }
@@ -95,6 +97,29 @@
   .score-value { font-size: var(--ov-score-size); font-weight: 900; color: var(--ov-score-text); line-height: 1; transition: transform 0.12s cubic-bezier(.36,.07,.19,.97); }
   .score-value.bump { transform: scale(1.3); }
   .score-sep { width: 3px; height: 38px; background: rgba(0,0,0,0.2); border-radius: 2px; }
+
+  /* PARZIALI SET: striscia sopra il blocco centrale del segnapunti (casa a sinistra, ospite a destra) */
+  .center-block { position: relative; }
+  #sets-strip {
+    position: absolute; bottom: calc(100% + 6px); left: 50%;
+    display: flex; gap: 3px; white-space: nowrap;
+    transform-origin: 50% 100%;
+    transform: translate(calc(-50% + var(--ps-x)), var(--ps-y)) scale(var(--ps-s));
+    opacity: 0; visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0s linear 0.35s;
+  }
+  #sets-strip.on { opacity: 1; visibility: visible; transition: opacity 0.35s ease, visibility 0s linear 0s; }
+  .ps-label { display: flex; align-items: center; height: 30px; padding: 0 10px; background: var(--ov-accent); color: var(--ov-score-text); font-size: 12px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; }
+  .ps-chip { display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 8px; background: var(--ov-sets-bg, #111); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; }
+  .ps-chip i { font-style: normal; color: #777; font-weight: 700; }
+  .ps-chip b.w { color: var(--ps-win); }
+  .ps-chip.new { animation: psNew 6s ease both; }
+  @keyframes psNew {
+    0%   { transform: scale(1.35); box-shadow: 0 0 0 3px var(--ov-accent), 0 0 24px var(--ov-accent); }
+    12%  { transform: scale(1); }
+    80%  { box-shadow: 0 0 0 3px var(--ov-accent), 0 0 24px var(--ov-accent); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
 
   /* SET POPUP */
   #set-popup { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); background: var(--ov-accent); color: var(--ov-score-text); padding: 18px 52px; font-size: 38px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: transform 0.3s cubic-bezier(.34,1.56,.64,1); z-index: 100; white-space: nowrap; }
@@ -242,7 +267,7 @@
   /* AD BANNER — carosello multi-slide */
   #ad-banner {
     position: absolute;
-    bottom: 125px;
+    bottom: calc(125px + var(--ps-lift));
     left: 50%;
     transform-origin: 50% 100%;
     transform: translate(calc(-50% + var(--ad-x)), calc(16px + var(--ad-y))) scale(var(--ad-s));
@@ -536,6 +561,7 @@
     <div class="score-box"><span class="score-value" id="home-score">0</span></div>
     <div class="score-sep"></div>
     <div class="score-box"><span class="score-value" id="away-score">0</span></div>
+    <div id="sets-strip"></div>
   </div>
   <div class="sets-box">
     <span class="sets-label">Set</span>
@@ -586,6 +612,37 @@
   // Auth anonima per OBS (nessun popup, solo lettura)
   signInAnonymously(auth).catch(() => {});
   let prev = {};
+  let firstMatch = true;      // primo dato ricevuto dopo il caricamento: niente popup né lampeggio (ricarico l'overlay a partita iniziata)
+
+  // ── PARZIALI DEI SET (match.sets, scritto da "Fine Set" nel Control) ──
+  let setsData = [];          // parziali già chiusi, in ordine
+  let showSetsOn = true;      // theme.showSets
+  let setsSig = '';
+  const cleanSets = v => (Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []))
+    .filter(x => x && isFinite(x.home) && isFinite(x.away))
+    .map(x => ({ home: Math.max(0, Math.min(99, x.home | 0)), away: Math.max(0, Math.min(99, x.away | 0)) }));
+  function renderSets(flashLast) {
+    const strip = document.getElementById('sets-strip');
+    const arr = setsData.slice(-5);
+    const visible = showSetsOn && arr.length > 0;
+    document.body.style.setProperty('--ps-lift', visible ? '36px' : '0px');   // il banner pubblicitario sale per fare posto
+    strip.classList.toggle('on', visible);
+    const sig = JSON.stringify(arr);
+    if (sig === setsSig) return;                 // niente da ridisegnare: così il lampeggio non riparte
+    setsSig = sig;
+    strip.textContent = '';
+    if (!arr.length) return;
+    const lab = document.createElement('span'); lab.className = 'ps-label'; lab.textContent = 'Set'; strip.appendChild(lab);
+    arr.forEach((st, i) => {
+      const chip = document.createElement('span'); chip.className = 'ps-chip';
+      const h = document.createElement('b'); h.textContent = st.home; if (st.home > st.away) h.className = 'w';
+      const sep = document.createElement('i'); sep.textContent = '-';
+      const a = document.createElement('b'); a.textContent = st.away; if (st.away > st.home) a.className = 'w';
+      chip.append(h, sep, a);
+      if (flashLast && i === arr.length - 1) chip.classList.add('new');
+      strip.appendChild(chip);
+    });
+  }
 
   // ── TEMA (aggiornamento realtime da tema.html) ────────────────────
   function loadFont(family) {
@@ -602,9 +659,9 @@
   // Le posizioni si regolano da tema.html e stanno in theme/profiles/<profilo>; un profilo mai salvato usa "default".
   // Adattamento: se la finestra è diversa da 1920x1080 (es. la sorgente web di Prism) la scena viene scalata e centrata.
   const PROFILE = ((new URLSearchParams(location.search).get('profilo') || 'default').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20)) || 'default';
-  const LAYOUT_ITEMS = ['sb', 'comp', 'sp', 'tk', 'ad', 'sc', 'pc'];
+  const LAYOUT_ITEMS = ['sb', 'comp', 'sp', 'tk', 'ad', 'sc', 'pc', 'ps'];
   // Limiti di spostamento [xMin, xMax, yMin, yMax] in px: ogni blocco resta nello schermo (il lato ancorato non può uscire dal bordo).
-  const LIM = { sb: [-500, 500, -900, 40], comp: [-40, 1200, -32, 800], sp: [-1200, 40, -28, 800], tk: [-500, 500, -900, 4], ad: [-500, 500, -900, 124], sc: [-700, 700, -400, 400], pc: [-600, 600, -700, 150] };
+  const LIM = { sb: [-500, 500, -900, 40], comp: [-40, 1200, -32, 800], sp: [-1200, 40, -28, 800], tk: [-500, 500, -900, 4], ad: [-500, 500, -900, 124], sc: [-700, 700, -400, 400], pc: [-600, 600, -700, 150], ps: [-600, 600, -900, 6] };
   // Via di fuga: overlay.html?layout=0 ignora profili e adattamento (comportamento di prima).
   const NOLAYOUT = new URLSearchParams(location.search).get('layout') === '0';
   let fitOn = !NOLAYOUT;
@@ -682,6 +739,11 @@
       s.setProperty('--sp-op',   pct(t.opacitySponsor));
       s.setProperty('--comp-color', /^#[0-9a-f]{6}$/i.test(t.compColor || '') ? t.compColor : '#ffffff');
     }
+    // Parziali set: interruttore e colore del numero del vincitore (senza colore personalizzato segue l'accento)
+    showSetsOn = t.showSets !== false;
+    if (t.setWinAuto === false && /^#[0-9a-f]{6}$/i.test(t.setWinColor || '')) s.setProperty('--ps-win', t.setWinColor);
+    else s.removeProperty('--ps-win');
+    renderSets(false);
     // Cornice regolabile (px su base 1920x1080). Spenta se frameOn non è true.
     {
       const px = (v, max) => Math.max(0, Math.min(max, parseInt(v, 10) || 0)) + 'px';
@@ -704,9 +766,9 @@
 
   function drainPopupQueue() {
     if (popupQueue.length === 0) return;
-    const name = popupQueue.shift();
+    const text = popupQueue.shift();
     const p = document.getElementById('set-popup');
-    p.textContent = 'SET — ' + name;
+    p.textContent = text;
     p.classList.add('show');
     popupTimer = setTimeout(() => {
       p.classList.remove('show');
@@ -715,8 +777,8 @@
     }, 2800);
   }
 
-  function showPopup(name) {
-    popupQueue.push(name);
+  function showPopup(text) {
+    popupQueue.push(text);
     if (!popupTimer) drainPopupQueue();
   }
 
@@ -973,15 +1035,26 @@
       document.getElementById('away-score').textContent = awayScore;
       if (awayScore > (prev.awayScore || 0)) bump('away-score');
     }
+    // set appena chiuso con "Fine Set": il parziale è l'ultimo di match.sets (vincitore per primo nel popup)
+    const sets = cleanSets(d.sets);
+    const added = !firstMatch && sets.length > setsData.length;
+    const popupText = (name) => {
+      if (!added) return 'SET — ' + name;
+      const ls = sets[sets.length - 1];
+      return 'SET ' + sets.length + ' — ' + name + ' ' + Math.max(ls.home, ls.away) + '-' + Math.min(ls.home, ls.away);
+    };
     if (hset !== prev.homeSets) {
       document.getElementById('home-sets').textContent = hset;
-      if (hset > (prev.homeSets || 0)) showPopup((d.homeName || 'CASA').toUpperCase());
+      if (!firstMatch && hset > (prev.homeSets || 0)) showPopup(popupText((d.homeName || 'CASA').toUpperCase()));
     }
     if (aset !== prev.awaySets) {
       document.getElementById('away-sets').textContent = aset;
-      if (aset > (prev.awaySets || 0)) showPopup((d.awayName || 'OSPITE').toUpperCase());
+      if (!firstMatch && aset > (prev.awaySets || 0)) showPopup(popupText((d.awayName || 'OSPITE').toUpperCase()));
     }
     prev = { homeScore, awayScore, homeSets: hset, awaySets: aset };
+    setsData = sets;
+    renderSets(added);
+    firstMatch = false;
   });
 
   // ── SCOUT ────────────────────────────────────────────────────────
