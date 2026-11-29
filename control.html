@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Volley Control v2026.11.28.1 - modifica partite in archivio -->
 <html lang="it">
 <head>
 <meta charset="UTF-8">
@@ -345,6 +346,68 @@
     text-transform: uppercase; cursor: pointer; transition: background 0.15s;
   }
   .ad-add-btn:active { background: #2a1020; }
+
+  /* MODIFICA PARTITA ARCHIVIATA */
+  .ai-edit {
+    align-self: flex-start; margin-top: 4px; padding: 6px 12px; border-radius: 6px;
+    border: 1px solid #38bdf866; background: #0f1d27; color: #38bdf8;
+    font-family: 'Barlow Condensed', sans-serif; font-size: 13px; font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  }
+  .ai-edit:active { background: #16303f; }
+  .modal-bg {
+    display: none; position: fixed; inset: 0; z-index: 500;
+    background: rgba(0,0,0,0.78); align-items: center; justify-content: center; padding: 12px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    background: var(--card); border: 1px solid var(--border); border-top: 3px solid #38bdf8;
+    border-radius: 12px; width: 100%; max-width: 480px; max-height: 92dvh;
+    display: flex; flex-direction: column;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    font-family: 'Barlow Condensed', sans-serif; font-size: 18px; font-weight: 900;
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .modal-x {
+    background: transparent; border: 1px solid #333; color: var(--muted);
+    border-radius: 6px; width: 34px; height: 30px; font-size: 14px; cursor: pointer;
+  }
+  .modal-x:active { background: #2a1a1a; color: #e53e3e; border-color: #e53e3e44; }
+  .modal-body { padding: 12px 14px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .modal-foot {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 12px 14px; border-top: 1px solid var(--border);
+  }
+  .ed-label {
+    display: block; font-family: 'Barlow Condensed', sans-serif; font-size: 11px;
+    font-weight: 700; letter-spacing: 0.14em; color: var(--muted);
+    text-transform: uppercase; margin: 8px 0 4px;
+  }
+  .ed-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ed-set-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .ed-set-n {
+    flex: 0 0 46px; font-family: 'Barlow Condensed', sans-serif; font-size: 13px;
+    font-weight: 700; color: var(--muted);
+  }
+  .ed-set-row .field { min-width: 0; text-align: center; }
+  .ed-set-row .ad-slot-del { flex-shrink: 0; }
+  .ed-add {
+    width: 100%; padding: 10px; border-radius: 8px; margin-bottom: 8px;
+    border: 1px dashed #38bdf866; background: #0a1520; color: #38bdf8;
+    font-family: 'Barlow Condensed', sans-serif; font-size: 14px; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+  }
+  .ed-add:active { background: #10202e; }
+  .ed-scout-row {
+    display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; align-items: center;
+    margin-bottom: 6px; font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px; font-weight: 700; color: #ccc;
+  }
+  .ed-scout-row .field { min-width: 0; text-align: center; }
+  .ed-scout-head { color: var(--muted); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
 
   #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px); background: #222; color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 13px; font-weight: 600; border: 1px solid #333; transition: transform 0.3s; white-space: nowrap; z-index: 999; }
   #toast.show { transform: translateX(-50%) translateY(0); }
@@ -819,6 +882,62 @@
   <button class="act-btn danger" onclick="resetMatch()">⚠️ Reset partita</button>
 </div>
 
+<!-- MODIFICA PARTITA ARCHIVIATA -->
+<div class="modal-bg" id="edit-modal">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <div class="modal-head">
+      <span id="edit-title">✏️ Modifica partita</span>
+      <button type="button" class="modal-x" onclick="closeEditMatch()" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="ed-label" for="ed-date">Data e ora</label>
+      <input class="info-input" type="datetime-local" id="ed-date">
+
+      <label class="ed-label" for="ed-comp-label">Competizione</label>
+      <input class="info-input" id="ed-comp-label" placeholder="Es. Prima Divisione FIPAV">
+      <input class="info-input" id="ed-comp-name" placeholder="Es. Girone A - 5ª giornata">
+
+      <div class="ed-grid2">
+        <div>
+          <label class="ed-label" for="ed-home">🟡 Casa</label>
+          <input class="info-input" id="ed-home" placeholder="Squadra di casa">
+        </div>
+        <div>
+          <label class="ed-label" for="ed-away">🔴 Ospite</label>
+          <input class="info-input" id="ed-away" placeholder="Squadra ospite">
+        </div>
+      </div>
+
+      <label class="ed-label">Set giocati (punti casa - punti ospite)</label>
+      <div id="ed-sets"></div>
+      <button type="button" class="ed-add" onclick="edAddSet()">+ Aggiungi set</button>
+
+      <div class="ed-grid2">
+        <div>
+          <label class="ed-label" for="ed-won-home">Set vinti casa</label>
+          <input class="info-input" type="number" inputmode="numeric" min="0" id="ed-won-home">
+        </div>
+        <div>
+          <label class="ed-label" for="ed-won-away">Set vinti ospite</label>
+          <input class="info-input" type="number" inputmode="numeric" min="0" id="ed-won-away">
+        </div>
+      </div>
+
+      <label class="ed-label" for="ed-yt">Diretta YouTube (link o ID)</label>
+      <input class="info-input" id="ed-yt" placeholder="Incolla il link della diretta, oppure lascia vuoto">
+
+      <details class="logo-picker">
+        <summary>Statistiche scout</summary>
+        <div id="ed-scout" style="margin-top:6px;"></div>
+      </details>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="export-btn" onclick="closeEditMatch()">Annulla</button>
+      <button type="button" class="savematch-btn" onclick="saveEditMatch()">💾 Salva modifiche</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast">Salvato!</div>
 
 <script>
@@ -930,7 +1049,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getDatabase, ref, set, push, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getDatabase, ref, set, push, onValue, get, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -1300,9 +1419,164 @@
           <div class="ai-meta">${escHtml(m.compLabel || '')}${m.compName ? ' · ' + escHtml(m.compName) : ''}</div>
           <div class="ai-meta">${dateLabel}${setsLabel ? ' · Set: ' + setsLabel : ''}</div>
           ${linkRow}
+          <button type="button" class="ai-edit" onclick="editArchiveMatch('${escHtml(key)}')">✏️ Modifica</button>
         </div>`;
       }).join('');
     }
+
+    // ── MODIFICA PARTITA GIÀ ARCHIVIATA ───────────────────────────────
+    // Apre una finestra con i dati della partita scelta; "Salva modifiche"
+    // aggiorna solo quel record in matchArchive (le altre partite non cambiano).
+    const SCOUT_LABELS = { ace: '🎯 Ace', srvErr: '❌ Err.Serv', att: '⚡ Attacco', attErr: '💨 Err.Att', block: '🧱 Muro', recOk: '✅ Ric.Ok', recKo: '🔻 Ric.Ko' };
+    let editingKey = null;
+    const $e = (id) => document.getElementById(id);
+
+    function toSetArray(x) {
+      if (Array.isArray(x)) return x.filter(Boolean);
+      if (x && typeof x === 'object') return Object.values(x).filter(Boolean);
+      return [];
+    }
+
+    function toLocalInput(iso) {
+      const d = new Date(iso);
+      if (!iso || isNaN(d)) return '';
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    // Accetta ID (11 caratteri) o un link youtu.be / watch?v= / live / shorts / embed.
+    // Vuoto -> '' ; non riconosciuto -> null
+    function extractYtId(v) {
+      v = (v || '').trim();
+      if (!v) return '';
+      if (/^[\w-]{11}$/.test(v)) return v;
+      const m = v.match(/(?:youtu\.be\/|[?&]v=|\/live\/|\/shorts\/|\/embed\/)([\w-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function edRenumber() {
+      document.querySelectorAll('#ed-sets .ed-set-row').forEach((r, i) => {
+        r.querySelector('.ed-set-n').textContent = 'Set ' + (i + 1);
+      });
+    }
+
+    // Ricalcola i set vinti dai punteggi dei set (si possono comunque correggere a mano dopo)
+    function edRecalc() {
+      const rows = document.querySelectorAll('#ed-sets .ed-set-row');
+      if (!rows.length) return;
+      let h = 0, a = 0;
+      rows.forEach((r) => {
+        const x = parseInt(r.querySelector('.ed-set-h').value, 10) || 0;
+        const y = parseInt(r.querySelector('.ed-set-a').value, 10) || 0;
+        if (x > y) h++; else if (y > x) a++;
+      });
+      $e('ed-won-home').value = h;
+      $e('ed-won-away').value = a;
+    }
+
+    function edSetRow(h, a) {
+      const row = document.createElement('div');
+      row.className = 'ed-set-row';
+      row.innerHTML = `<span class="ed-set-n"></span>
+        <input type="number" inputmode="numeric" min="0" class="field ed-set-h" value="${Number(h) || (h === 0 ? 0 : '')}" aria-label="Punti casa">
+        <span>-</span>
+        <input type="number" inputmode="numeric" min="0" class="field ed-set-a" value="${Number(a) || (a === 0 ? 0 : '')}" aria-label="Punti ospite">
+        <button type="button" class="ad-slot-del" aria-label="Rimuovi set">✕</button>`;
+      row.querySelectorAll('input').forEach((i) => i.addEventListener('input', edRecalc));
+      row.querySelector('button').addEventListener('click', () => { row.remove(); edRenumber(); edRecalc(); });
+      return row;
+    }
+
+    window.edAddSet = function() {
+      $e('ed-sets').appendChild(edSetRow('', ''));
+      edRenumber();
+      edRecalc();
+    };
+
+    window.editArchiveMatch = function(key) {
+      const m = archiveData[key];
+      if (!m) return;
+      editingKey = key;
+      $e('ed-date').value = toLocalInput(m.date);
+      $e('ed-comp-label').value = m.compLabel || '';
+      $e('ed-comp-name').value = m.compName || '';
+      $e('ed-home').value = m.homeName || '';
+      $e('ed-away').value = m.awayName || '';
+      const box = $e('ed-sets');
+      box.innerHTML = '';
+      toSetArray(m.sets).forEach((s) => box.appendChild(edSetRow(s.home ?? 0, s.away ?? 0)));
+      edRenumber();
+      $e('ed-won-home').value = m.homeSetsWon || 0;
+      $e('ed-won-away').value = m.awaySetsWon || 0;
+      $e('ed-yt').value = m.yt || '';
+      const sc = m.scout || {}, sh = sc.home || {}, sa = sc.away || {};
+      let html = '<div class="ed-scout-row ed-scout-head"><span></span><span>🟡 Casa</span><span>🔴 Ospite</span></div>';
+      SCOUT_KEYS.forEach((k) => {
+        html += `<div class="ed-scout-row"><span>${SCOUT_LABELS[k]}</span>
+          <input type="number" inputmode="numeric" min="0" class="field" id="ed-sc-home-${k}" value="${Number(sh[k]) || 0}">
+          <input type="number" inputmode="numeric" min="0" class="field" id="ed-sc-away-${k}" value="${Number(sa[k]) || 0}"></div>`;
+      });
+      $e('ed-scout').innerHTML = html;
+      $e('edit-modal').classList.add('open');
+      document.body.style.overflow = 'hidden';
+      $e('edit-modal').querySelector('.modal-body').scrollTop = 0;
+    };
+
+    window.closeEditMatch = function() {
+      $e('edit-modal').classList.remove('open');
+      document.body.style.overflow = '';
+      editingKey = null;
+    };
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && editingKey) window.closeEditMatch();
+    });
+
+    window.saveEditMatch = async function() {
+      if (!editingKey || !archiveData[editingKey]) return;
+      const yt = extractYtId($e('ed-yt').value);
+      if (yt === null) {
+        alert('Link o ID YouTube non riconosciuto. Incolla il link completo della diretta, oppure l\'ID di 11 caratteri, oppure lascia il campo vuoto.');
+        return;
+      }
+      let iso = archiveData[editingKey].date || '';
+      const dv = $e('ed-date').value;
+      if (dv) { const d = new Date(dv); if (!isNaN(d)) iso = d.toISOString(); }
+
+      const sets = [];
+      document.querySelectorAll('#ed-sets .ed-set-row').forEach((r) => {
+        const hv = r.querySelector('.ed-set-h').value, av = r.querySelector('.ed-set-a').value;
+        if (hv === '' && av === '') return; // riga vuota: ignorata
+        sets.push({ home: Math.max(0, parseInt(hv, 10) || 0), away: Math.max(0, parseInt(av, 10) || 0) });
+      });
+
+      const num = (id) => Math.max(0, parseInt($e(id).value, 10) || 0);
+      const scout = { home: {}, away: {} };
+      SCOUT_KEYS.forEach((k) => { scout.home[k] = num('ed-sc-home-' + k); scout.away[k] = num('ed-sc-away-' + k); });
+
+      const upd = {
+        date: iso,
+        compLabel: $e('ed-comp-label').value.trim(),
+        compName: $e('ed-comp-name').value.trim(),
+        homeName: $e('ed-home').value.trim().toUpperCase(),
+        awayName: $e('ed-away').value.trim().toUpperCase(),
+        sets: sets,
+        homeSetsWon: num('ed-won-home'),
+        awaySetsWon: num('ed-won-away'),
+        yt: yt,
+        scout: scout
+      };
+
+      try {
+        await update(ref(db, 'matchArchive/' + editingKey), upd);
+        archiveData[editingKey] = { ...archiveData[editingKey], ...upd };
+        renderArchiveList();
+        window.closeEditMatch();
+        toast('Partita aggiornata');
+      } catch (e) {
+        toast('Errore salvataggio: ' + e.message);
+      }
+    };
 
     window.exportArchive = function(format) {
       const entries = Object.values(archiveData);
