@@ -1099,6 +1099,24 @@
   // In scenari multi-device, le modifiche remote non vengono sincronizzate.
   let dbListenerAttached = false;
 
+  // ── COMPILAZIONE DALLA CONSOLE (scheda Partita → "Carica prossima partita") ──────
+  // La console (https://emilianogallo.altervista.org) manda un messaggio {type:'volley-prefill-match', ...}
+  // con competizione, squadre e loghi della prossima partita. Qui si accetta SOLO da quell'indirizzo.
+  // Prima di inviare i dati la console manda 'volley-prefill-ping' e aspetta 'volley-prefill-pong' con ready:true
+  // (cioè accesso con Google fatto); se il messaggio arriva comunque prima dell'accesso si risponde {ok:false, reason:'login'}. L'esecuzione vera sta in initApp (window.__prefillMatch).
+  const PREFILL_ORIGIN = 'https://emilianogallo.altervista.org';
+  window.addEventListener('message', (e) => {
+    if (e.origin !== PREFILL_ORIGIN) return;
+    const d = e.data;
+    if (!d) return;
+    const answer = (type, r) => { try { e.source.postMessage(Object.assign({ type: type, id: d.id }, r), e.origin); } catch (_) {} };
+    // "ci sei?": la console lo manda finché il Control non risponde, così sa quando può inviare i dati (una volta sola)
+    if (d.type === 'volley-prefill-ping') { answer('volley-prefill-pong', { ready: typeof window.__prefillMatch === 'function' }); return; }
+    if (d.type !== 'volley-prefill-match') return;
+    if (typeof window.__prefillMatch !== 'function') { answer('volley-prefill-ack', { ok: false, reason: 'login' }); return; }
+    answer('volley-prefill-ack', window.__prefillMatch(d));
+  });
+
   onAuthStateChanged(auth, (user) => {
     if (user) {
       loginScreen.classList.add('hidden');
@@ -1803,6 +1821,46 @@
       ['homeScore','awayScore','homeSets','awaySets'].forEach(k => document.getElementById('val-' + k).textContent = 0);
       renderSetHistory();
       set(matchRef, state); toast('Reset completo');
+    };
+
+    // Compila Competizione, squadre e loghi con la prossima partita e riparte da 0-0 (punti, set e storico set).
+    // Se nel Control c'è già la stessa partita (stesse squadre) aggiorna solo competizione e loghi e NON tocca i punteggi,
+    // così premere due volte "Carica prossima partita" non cancella una partita in corso. Se c'è un'altra partita con punteggio,
+    // chiede conferma. Le statistiche scout non vengono toccate (hanno il loro pulsante "Azzera").
+    const PREFILL_LOGOS_BASE = 'https://emilianogallo.altervista.org/';
+    function prefillLogoUrl(v) {
+      v = String(v || '').trim();
+      if (!v) return '';
+      return /^https?:\/\//i.test(v) ? v : PREFILL_LOGOS_BASE + v.replace(/^\/+/, '');
+    }
+    window.__prefillMatch = function(d) {
+      const home = String(d.home || '').trim().toUpperCase();
+      const away = String(d.away || '').trim().toUpperCase();
+      if (!home || !away) return { ok: false, reason: 'dati incompleti' };
+      const sameMatch = state.homeName === home && state.awayName === away;
+      const inProgress = !!(state.homeScore || state.awayScore || state.homeSets || state.awaySets || (state.sets && state.sets.length));
+      if (!sameMatch && inProgress) {
+        const msg = 'Nel Control c\'è una partita con punteggio (' + (state.homeName || 'Casa') + ' ' + (state.homeSets || 0) + '-' + (state.awaySets || 0) +
+          ' ' + (state.awayName || 'Ospite') + ', punti ' + (state.homeScore || 0) + '-' + (state.awayScore || 0) + ').\n\nSostituirla con la prossima partita (' + home + ' - ' + away + ') e azzerare punti e set?';
+        if (!confirm(msg)) return { ok: false, reason: 'annullato' };
+      }
+      document.getElementById('inp-comp-label').value = String(d.compLabel || '').trim();
+      document.getElementById('inp-comp-name').value  = String(d.compName  || '').trim();
+      document.getElementById('inp-home-name').value  = home;
+      document.getElementById('inp-away-name').value  = away;
+      document.getElementById('inp-home-logo').value  = prefillLogoUrl(d.homeLogo);
+      document.getElementById('inp-away-logo').value  = prefillLogoUrl(d.awayLogo);
+      previewLogo('home');
+      previewLogo('away');
+      if (!sameMatch) {
+        state.homeScore = 0; state.awayScore = 0; state.homeSets = 0; state.awaySets = 0;
+        state.sets = [];
+        ['homeScore','awayScore','homeSets','awaySets'].forEach(k => document.getElementById('val-' + k).textContent = 0);
+        renderSetHistory();
+      }
+      pushAll(false);
+      toast('Partita caricata dalla console');
+      return { ok: true, home: home, away: away, scoresReset: !sameMatch };
     };
   }
 
