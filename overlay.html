@@ -610,7 +610,8 @@
   const auth = getAuth(app);
 
   // ── DIAGNOSI (overlay.html?debug=1): riquadro in alto a sinistra con lo stato di accesso e dati, utile in Prism dove non c'è la console ──
-  const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+  const CALIBRA = new URLSearchParams(location.search).get('calibra') === '1';   // bordo rosso attorno alla scena, per tarare lo zoom in Prism
+  const DEBUG = CALIBRA || new URLSearchParams(location.search).get('debug') === '1';
   const dbgInfo = {};
   const dbgT = () => (performance.now() / 1000).toFixed(1) + 's';
   function dbg(k, v) {
@@ -625,7 +626,7 @@
     el.textContent = Object.entries(dbgInfo).map(([a, b]) => a + ': ' + b).join('\n');
   }
   window.addEventListener('error', e => dbg('errore', e.message));
-  dbg('overlay', 'v1.5');
+  dbg('overlay', 'v1.6');
 
   // ── ACCESSO E DATI ─────────────────────────────────────────────────
   // Le regole del database chiedono l'accesso anche per leggere. Se ci si abbona ai dati prima che l'accesso anonimo sia finito
@@ -696,29 +697,41 @@
   // Via di fuga: overlay.html?layout=0 ignora profili e adattamento (comportamento di prima).
   const NOLAYOUT = new URLSearchParams(location.search).get('layout') === '0';
   let fitOn = !NOLAYOUT;
+  let zoomG = 1;   // zoom generale del profilo (0,3-1): riduce tutta la scena restando ancorata in alto a sinistra (serve quando l'app mostra solo una parte della pagina)
   function fitStage() {
     const b = document.body.style;
     const k = Math.min(innerWidth / 1920, innerHeight / 1080);
     const ox = (innerWidth - 1920 * k) / 2, oy = (innerHeight - 1080 * k) / 2;
-    const identity = Math.abs(k - 1) < 0.001 && Math.abs(ox) < 0.5 && Math.abs(oy) < 0.5;   // finestra già 1920x1080 (OBS): niente da fare
-    dbg('finestra', innerWidth + 'x' + innerHeight + ', scala ' + (isFinite(k) ? k.toFixed(2) : '?') + (fitOn ? '' : ' (adattamento spento)') + ', profilo ' + PROFILE);
-    if (!fitOn || !isFinite(k) || k <= 0 || identity) {
+    const base = (fitOn && isFinite(k) && k > 0) ? k : 1;
+    const sc = base * zoomG;
+    const tx = fitOn ? ox * zoomG : 0, ty = fitOn ? oy * zoomG : 0;
+    const identity = Math.abs(sc - 1) < 0.001 && Math.abs(tx) < 0.5 && Math.abs(ty) < 0.5;   // finestra già 1920x1080 e zoom 100% (OBS): niente da fare
+    dbg('finestra', innerWidth + 'x' + innerHeight + ', scala ' + (isFinite(k) ? k.toFixed(2) : '?') + (fitOn ? '' : ' (adattamento spento)') + ', zoom ' + Math.round(zoomG * 100) + '%, profilo ' + PROFILE);
+    if (!isFinite(sc) || sc <= 0 || identity) {
       b.transform = ''; b.transformOrigin = '';
       b.setProperty('--sw', '100vw'); b.setProperty('--sh', '100vh');
       return;
     }
     b.transformOrigin = '0 0';
-    b.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + k + ')';
+    b.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + sc + ')';
     b.setProperty('--sw', '1920px'); b.setProperty('--sh', '1080px');
   }
   window.addEventListener('resize', fitStage);
+  if (CALIBRA) {
+    // Bordo rosso lungo i margini della scena 1920x1080 e due etichette agli angoli: se in Prism non vedi l'angolo in basso a destra, riduci lo zoom del profilo
+    const c = document.createElement('div'); c.id = 'calib';
+    c.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;box-sizing:border-box;border:8px solid #ff2d2d;z-index:99997;pointer-events:none';
+    const badge = (txt, pos) => { const e = document.createElement('div'); e.textContent = txt; e.style.cssText = 'position:absolute;' + pos + ';background:#ff2d2d;color:#fff;font:900 30px/1 Arial,sans-serif;padding:8px 14px;white-space:nowrap'; c.appendChild(e); };
+    badge('ALTO SINISTRA', 'left:0;top:0'); badge('BASSO DESTRA', 'right:0;bottom:0');
+    document.body.appendChild(c);
+  }
   fitStage();
   function applyLayout(t) {
     const profiles = (t && t.profiles && typeof t.profiles === 'object') ? t.profiles : {};
     const L = profiles[PROFILE] || profiles.default || {};
     const items = (L.items && typeof L.items === 'object') ? L.items : {};
     const s = document.body.style;
-    const n = (v, d, lo, hi) => { v = Number(v); if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); };
+    const n = (v, d, lo, hi) => { v = (v === null || v === '') ? NaN : Number(v); if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); };
     LAYOUT_ITEMS.forEach(k => {
       const it = NOLAYOUT ? {} : (items[k] || {});
       const m = LIM[k];
@@ -727,6 +740,7 @@
       s.setProperty('--' + k + '-s', n(it.s, 100, 30, 300) / 100);
     });
     fitOn = !NOLAYOUT && L.fit !== false;
+    zoomG = NOLAYOUT ? 1 : n(L.zoom, 100, 30, 100) / 100;
     fitStage();
   }
 

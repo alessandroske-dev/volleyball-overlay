@@ -639,6 +639,14 @@
     </div>
 
     <div class="ctrl-row">
+      <span class="ctrl-label">🔍 Zoom generale</span>
+      <div class="slider-wrap">
+        <input type="range" class="slider" id="tl-zoom" min="30" max="100" step="1" value="100" oninput="layoutSlide()">
+        <span class="slider-val" id="tv-l-zoom">100%</span>
+      </div>
+    </div>
+
+    <div class="ctrl-row">
       <span class="ctrl-label">⚡ Invia subito all'overlay</span>
       <div class="ctrl-right">
         <input type="checkbox" class="frame-check" id="tl-live">
@@ -990,7 +998,7 @@
     '<div class="lay-btns"><button class="mini-btn" onclick="layoutResetItem(\'' + k + '\')">Azzera questo blocco</button></div>' +
     '</details>').join('');
 
-  const clampN = (v, lo, hi, d) => { v = Number(v); if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); };
+  const clampN = (v, lo, hi, d) => { v = (v === null || v === '') ? NaN : Number(v); if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); };
   const gi = (id, d) => { const v = parseInt(document.getElementById(id).value); return isFinite(v) ? v : d; };
 
   function setSl(k, a, v, unit) {
@@ -1005,7 +1013,9 @@
       const s = hasScale ? gi('tl-' + k + '-s', 100) : 100;
       if (x !== 0 || y !== 0 || s !== 100) items[k] = hasScale ? { x, y, s } : { x, y };
     });
-    return { fit: document.getElementById('tl-fit').checked, items };
+    const out = { fit: document.getElementById('tl-fit').checked, items };
+    const z = gi('tl-zoom', 100); if (z !== 100) out.zoom = z;     // salvo lo zoom solo se diverso da 100%
+    return out;
   }
 
   function layoutSummaries() {
@@ -1023,6 +1033,9 @@
     L = L || {};
     const items = (L.items && typeof L.items === 'object') ? L.items : {};
     document.getElementById('tl-fit').checked = (L.fit !== false);
+    const zv = clampN(L.zoom, 30, 100, 100);
+    document.getElementById('tl-zoom').value = zv;
+    document.getElementById('tv-l-zoom').textContent = zv + '%';
     LAYOUT_ITEMS.forEach(([k, , hasScale, lim]) => {
       const it = items[k] || {};
       setSl(k, 'x', clampN(it.x, lim[0], lim[1], 0), 'px');
@@ -1034,7 +1047,7 @@
 
   function layoutHint() {
     const el = document.getElementById('tl-hint');
-    let h = 'Orizzontale: − sinistra, + destra. Verticale: − su, + giù. «Adatta alla finestra» riduce tutto in proporzione se la sorgente web è più piccola di 1920×1080. Ogni blocco può muoversi solo finché resta dentro lo schermo. ';
+    let h = 'Orizzontale: − sinistra, + destra. Verticale: − su, + giù. «Adatta alla finestra» riduce tutto in proporzione se la sorgente web è più piccola di 1920×1080. «Zoom generale» riduce tutta la scena (in alto a sinistra): serve se nel riquadro di Prism vedi solo una parte; aggiungi <code>&amp;calibra=1</code> al link per vedere un bordo rosso e regola finché coincide con il riquadro. Ogni blocco può muoversi solo finché resta dentro lo schermo. ';
     if (curProfile === 'default') {
       h += 'Il Predefinito vale per ogni link senza profilo e per i profili ancora vuoti.';
     } else {
@@ -1058,6 +1071,7 @@
 
   window.layoutSlide = function() {
     curTouched = true;
+    document.getElementById('tv-l-zoom').textContent = gi('tl-zoom', 100) + '%';
     LAYOUT_ITEMS.forEach(([k, , hasScale]) => {
       document.getElementById('tv-l-' + k + '-x').textContent = gi('tl-' + k + '-x', 0) + 'px';
       document.getElementById('tv-l-' + k + '-y').textContent = gi('tl-' + k + '-y', 0) + 'px';
