@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Volley Control v2026.11.28.1 - modifica partite in archivio -->
+<!-- Volley Control v2026.12.26.1 - pulsante replay flottante -->
 <html lang="it">
 <head>
 <meta charset="UTF-8">
@@ -1892,6 +1892,161 @@
     t.textContent = msg; t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), 1800);
   };
+</script>
+
+<!-- REPLAY FLOTTANTE: trascinabile, parla con il viewer Cam2 come replay-remote.html -->
+<style>
+  #rp { position: fixed; z-index: 450; display: none; width: 84px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #rp-btn { width: 84px; height: 84px; border-radius: 50%; border: 3px solid #fff; background: #c00; color: #fff; cursor: grab; touch-action: none;
+    font-family: 'Barlow Condensed', sans-serif; font-size: 17px; font-weight: 900; letter-spacing: .04em; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+  #rp-btn.off { background: #444; border-color: #888; color: #bbb; }
+  #rp-btn.on { background: var(--gold); color: #111; }
+  #rp-gear { position: absolute; top: -6px; right: -6px; width: 32px; height: 32px; border-radius: 50%; background: #222; border: 1px solid #555; color: #fff; font-size: 15px; cursor: pointer; }
+  #rp-panel { position: fixed; z-index: 460; width: 230px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: none; }
+  #rp-panel.open { display: block; }
+  #rp-panel label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  #rp-panel select { margin-bottom: 8px; }
+  #rp-state { font-size: 12px; line-height: 1.4; }
+</style>
+<div id="rp">
+  <button type="button" id="rp-btn" class="off">REPLAY</button>
+  <button type="button" id="rp-gear" aria-label="Impostazioni replay">⚙</button>
+</div>
+<div id="rp-panel">
+  <label for="rp-dur">Durata</label><select class="field" id="rp-dur"></select>
+  <label for="rp-speed">Velocità</label>
+  <select class="field" id="rp-speed">
+    <option value="1">normale</option><option value="0.75">0,75x</option>
+    <option value="0.5" selected>0,5x</option><option value="0.25">0,25x</option>
+  </select>
+  <div id="rp-state">Collegamento…</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function () {
+  var VIEW_ID = 'volley-cam2-aleskegigi';
+  var ICE_URL = 'https://turn-ice.alessandroske.workers.dev/?k=5c5e0c4c77489a54e46439f23ed15af2';
+  var $ = function (id) { return document.getElementById(id); };
+  var box = $('rp'), btn = $('rp-btn'), panel = $('rp-panel'), dur = $('rp-dur'), speed = $('rp-speed');
+  var peer = null, conn = null, open = false, lastTry = 0, buf = null, busy = false, timer = null, started = false;
+
+  function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  for (var s = 3; s <= 15; s++) dur.add(new Option(s + ' secondi', s));
+  var opt = load('rpOpt') || {};
+  dur.value = opt.d || 10; speed.value = opt.s || 0.5;
+  dur.onchange = speed.onchange = function () { save('rpOpt', { d: dur.value, s: speed.value }); };
+
+  // posizione: sempre dentro lo schermo, ricordata su questo dispositivo
+  var pos = load('rpPos') || { x: 9999, y: 9999 };
+  function place() {
+    var x = Math.max(6, Math.min(pos.x, innerWidth - 90)), y = Math.max(10, Math.min(pos.y, innerHeight - 90));
+    box.style.left = x + 'px'; box.style.top = y + 'px';
+    panel.style.left = Math.max(6, Math.min(x - 146, innerWidth - 236)) + 'px';
+    var h = panel.offsetHeight || 190;
+    panel.style.top = (y > h + 20 ? y - h - 12 : y + 96) + 'px';
+  }
+  addEventListener('resize', place);
+
+  var drag = null, moved = false;
+  btn.addEventListener('pointerdown', function (e) {
+    moved = false;
+    drag = { px: e.clientX, py: e.clientY, x: box.offsetLeft, y: box.offsetTop };
+    btn.setPointerCapture(e.pointerId);
+  });
+  btn.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.px, dy = e.clientY - drag.py;
+    if (!moved && Math.hypot(dx, dy) < 10) return;
+    moved = true; pos = { x: drag.x + dx, y: drag.y + dy }; place();
+  });
+  function drop() {
+    if (drag && moved) { pos = { x: box.offsetLeft, y: box.offsetTop }; save('rpPos', pos); }
+    drag = null;
+  }
+  btn.addEventListener('pointerup', drop);
+  btn.addEventListener('pointercancel', drop);
+
+  function render(msg) {
+    var ready = open && !busy && !(buf != null && buf < 4);
+    btn.className = busy ? 'on' : (ready ? '' : 'off');
+    btn.textContent = busy ? 'IN ONDA…' : 'REPLAY';
+    if (msg) $('rp-state').textContent = msg + (buf != null ? ' Buffer: ' + buf + ' s.' : '');
+  }
+  function done(msg) { busy = false; clearTimeout(timer); render(msg); }
+
+  btn.addEventListener('click', function () {
+    if (moved) { moved = false; return; }          // era un trascinamento
+    if (busy) return;
+    if (!open) { window.toast && window.toast('Replay: viewer non collegato'); return; }
+    if (buf != null && buf < 4) { window.toast && window.toast('Replay: buffer non ancora pronto'); return; }
+    var d = parseInt(dur.value, 10) || 10, v = parseFloat(speed.value) || 0.5;
+    try { conn.send({ type: 'replay-trigger', duration: d, speed: v }); }
+    catch (e) { window.toast && window.toast('Replay: invio non riuscito'); return; }
+    if (navigator.vibrate) navigator.vibrate(60);
+    busy = true; render('Comando inviato.');
+    clearTimeout(timer);
+    timer = setTimeout(function () { done('Nessuna conferma di fine replay: controlla la diretta.'); }, (d / v + 8) * 1000);
+  });
+  $('rp-gear').onclick = function () { panel.classList.toggle('open'); place(); };
+
+  function ensure() {
+    if (!peer || !peer.open || peer.destroyed) return;
+    if (conn && (open || conn.open)) { open = true; render(); return; }
+    var now = Date.now();
+    if (conn && now - lastTry < 8000) return;
+    if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+    lastTry = now;
+    var c;
+    try { c = peer.connect(VIEW_ID, { reliable: true, metadata: { role: 'remote' } }); } catch (e) { return; }
+    conn = c;
+    c.on('open', function () { if (conn === c) { open = true; render('Collegato al viewer.'); } });
+    c.on('data', function (m) {
+      if (!m || typeof m !== 'object') return;
+      if (m.type === 'replay-buffer') { if (Number.isFinite(m.seconds)) buf = m.seconds; render('Collegato al viewer.'); }
+      else if (m.type === 'replay-started') { busy = true; render('Replay in onda.'); }
+      else if (m.type === 'replay-ended') done('Replay finito.');
+      else if (m.type === 'replay-error') { done(m.message || 'Replay non riuscito.'); window.toast && window.toast(m.message || 'Replay non riuscito'); }
+    });
+    function gone() {
+      if (conn !== c) return;
+      conn = null; open = false; buf = null; done('Collegamento perso, riprovo.');
+    }
+    c.on('close', gone); c.on('error', gone);
+  }
+
+  async function start() {
+    if (started || typeof Peer === 'undefined') return;
+    started = true;
+    var config;
+    try {
+      var r = await fetch(ICE_URL, { cache: 'no-store' });
+      if (r.ok) {
+        var j = await r.json();
+        config = { iceServers: [].concat(j.iceServers).map(function (x) {
+          return Object.assign({}, x, { urls: [].concat(x.urls).filter(function (u) { return !/:53(\?|$)/.test(u); }) });
+        }) };
+      }
+    } catch (e) {}
+    peer = config ? new Peer({ config: config }) : new Peer();
+    peer.on('open', ensure);
+    peer.on('disconnected', function () { if (!peer.destroyed) peer.reconnect(); });
+    peer.on('error', function (e) { render(e.type === 'peer-unavailable' ? 'Viewer non in linea.' : 'Errore: ' + e.type); });
+    setInterval(ensure, 3000);
+  }
+
+  // il pulsante compare (e si collega) solo dopo l'accesso
+  var login = $('login-screen');
+  function sync() {
+    var logged = login.classList.contains('hidden');
+    box.style.display = logged ? 'block' : 'none';
+    if (logged) { place(); start(); } else panel.classList.remove('open');
+  }
+  new MutationObserver(sync).observe(login, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ensure(); });
+  sync();
+})();
 </script>
 </body>
 </html>
