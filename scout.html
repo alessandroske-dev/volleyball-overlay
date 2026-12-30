@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Scout partita</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box;margin:0}
+  body{background:#0d1117;color:#f0f3f6;font-family:system-ui,sans-serif;padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  #msg{text-align:center;padding:8px;font-size:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .col{border-top:5px solid #facc15}
+  .col.away{border-color:#ef4444}
+  h2{font-size:15px;text-align:center;padding:8px 0;min-height:52px;overflow-wrap:anywhere}
+  .row{background:#161b22;border-radius:8px;padding:6px;margin-bottom:6px;text-align:center}
+  .lab{font-size:13px}
+  .val{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .btns{display:grid;grid-template-columns:1fr 2fr;gap:6px}
+  button{height:48px;border:0;border-radius:8px;font-size:24px;background:#30363d;color:#fff;touch-action:manipulation}
+  button.plus{background:#7c3aed}
+  button:disabled{opacity:.35}
+</style>
+</head>
+<body>
+<div id="msg" role="status">Collegamento…</div>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyCJLdA9iKxoR3WJSrjGM7ltUpjpDRNyiyQ",
+    authDomain: "volley-overlay.firebaseapp.com",
+    databaseURL: "https://volley-overlay-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "volley-overlay",
+    storageBucket: "volley-overlay.firebasestorage.app",
+    messagingSenderId: "643750913822",
+    appId: "1:643750913822:web:3c1fde3fdceb6a71e3cb0f"
+  };
+// app con nome proprio: non tocca l'accesso Google del Control sullo stesso dispositivo
+const app = initializeApp(firebaseConfig, 'scout');
+const db = getDatabase(app);
+const STATS = {ace:'Ace',srvErr:'Errore servizio',att:'Attacco',attErr:'Errore attacco',block:'Muro',recOk:'Ricezione ok',recKo:'Ricezione ko'};
+const $ = id => document.getElementById(id);
+const code = new URLSearchParams(location.hash.slice(1)).get('c');
+let ready = false, online = false;
+
+for (const team of ['home','away']) {
+  const col = document.createElement('div');
+  col.className = 'col ' + team;
+  col.innerHTML = `<h2 id="name-${team}">${team === 'home' ? 'Casa' : 'Ospite'}</h2>` +
+    Object.entries(STATS).map(([k,l]) => `<div class="row"><div class="lab">${l}</div><div class="val" id="${team}-${k}">0</div>
+      <div class="btns"><button disabled data-t="${team}" data-k="${k}" data-d="-1" aria-label="Togli ${l}">−</button>
+      <button disabled class="plus" data-t="${team}" data-k="${k}" data-d="1" aria-label="Aggiungi ${l}">+</button></div></div>`).join('');
+  $('grid').append(col);
+}
+
+function status(text) {
+  if (text === undefined) text = !ready ? 'Collegamento…' : online ? 'Collegato' : 'Connessione assente: aspetta prima di toccare';
+  $('msg').textContent = text;
+  document.querySelectorAll('button').forEach(b => b.disabled = !(ready && online));
+}
+function lock() { ready = false; status('Invito scaduto o revocato: chiedi un nuovo link'); }
+
+$('grid').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { t, k, d } = b.dataset;
+  navigator.vibrate?.(30);
+  runTransaction(ref(db, `scout/${t}/${k}`), v => Math.max(0, (v || 0) + Number(d))).catch(lock);
+});
+
+async function start() {
+  if (!code) return lock();
+  const { user } = await signInAnonymously(getAuth(app));
+  try { await set(ref(db, 'scoutSessions/' + user.uid), { code }); } catch { return lock(); }
+  ready = true;
+  onValue(ref(db, '.info/connected'), s => { online = s.val() === true; if (ready) status(); });
+  onValue(ref(db, 'scout'), s => {
+    for (const t of ['home','away']) for (const k in STATS) $(t + '-' + k).textContent = s.val()?.[t]?.[k] ?? 0;
+  });
+  onValue(ref(db, 'match'), s => {
+    const m = s.val() || {};
+    $('name-home').textContent = m.homeName || 'Casa';
+    $('name-away').textContent = m.awayName || 'Ospite';
+  });
+}
+addEventListener('hashchange', () => location.reload());
+start().catch(() => status('Collegamento non riuscito: ricarica la pagina'));
+</script>
+</body>
+</html>
