@@ -1132,6 +1132,14 @@
 
   onAuthStateChanged(auth, (user) => {
     if (user && !user.isAnonymous) {
+      let who = document.getElementById('who');
+      if (!who) {
+        who = document.createElement('div');
+        who.id = 'who';
+        who.style.cssText = 'padding:10px;text-align:center;font-size:13px;user-select:all;overflow-wrap:anywhere;background:#1f2937;color:#fff';
+        document.body.prepend(who);
+      }
+      who.textContent = user.email + ' · UID: ' + user.uid;
       loginScreen.classList.add('hidden');
       btnLogout.style.display = 'block';
       if (!dbListenerAttached) {
