@@ -852,6 +852,18 @@
       <span class="toggle-label">Mostra statistiche sullo stream</span>
     </div>
 
+    <div style="margin:12px 0;text-align:center">
+      <div style="display:flex;gap:8px">
+        <button class="scout-reset-btn" style="flex:1" onclick="inviteCreate()">🔗 Crea invito scout (4 ore)</button>
+        <button class="scout-reset-btn" style="flex:1" onclick="inviteRevoke()">Revoca</button>
+      </div>
+      <div id="inv-info" style="font-size:12px;margin:8px 0">Nessun invito attivo</div>
+      <div id="inv-box" style="display:none">
+        <div id="inv-qr" style="display:inline-block;background:#fff;padding:8px"></div>
+        <input id="inv-link" readonly style="width:100%;margin:8px 0">
+        <button class="scout-reset-btn" style="width:100%" onclick="inviteCopy()">Copia link</button>
+      </div>
+    </div>
     <button class="scout-reset-btn" onclick="scoutReset()">🗑 Azzera statistiche</button>
   </div>
 </div>
@@ -1047,9 +1059,10 @@
 })();
 </script>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getDatabase, ref, set, push, onValue, get, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getDatabase, ref, set, push, onValue, get, update, runTransaction, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -1062,7 +1075,7 @@
     appId: "1:643750913822:web:3c1fde3fdceb6a71e3cb0f"
   };
 
-  const app      = initializeApp(firebaseConfig);
+  const app      = initializeApp(firebaseConfig, 'regia');
   const db       = getDatabase(app);
   const auth     = getAuth(app);
   const provider = new GoogleAuthProvider();
@@ -1118,7 +1131,7 @@
   });
 
   onAuthStateChanged(auth, (user) => {
-    if (user) {
+    if (user && !user.isAnonymous) {
       loginScreen.classList.add('hidden');
       btnLogout.style.display = 'block';
       if (!dbListenerAttached) {
@@ -1165,22 +1178,51 @@
       if (d.away) Object.assign(scoutState.away, d.away);
       scoutState.visible = !!d.visible;
       renderScout(scoutState);
-    }, { onlyOnce: true });
+    });
 
+    // Transazione sul singolo contatore: Control e scout remoti non si sovrascrivono
     window.scoutChange = function(team, key, delta) {
-      scoutState[team][key] = Math.max(0, (scoutState[team][key] || 0) + delta);
-      document.getElementById('sv-' + team + '-' + key).textContent = scoutState[team][key];
-      scoutPushInternal();
+      runTransaction(ref(db, 'scout/' + team + '/' + key), v => Math.max(0, (v || 0) + delta))
+        .catch(() => toast('Scout non salvato'));
     };
 
     window.scoutPush = function() {
       scoutState.visible = document.getElementById('tog-scout').checked;
-      scoutPushInternal();
+      set(ref(db, 'scout/visible'), scoutState.visible);
     };
 
-    function scoutPushInternal() {
-      set(scoutRef, scoutState);
+    // ── INVITO SCOUT REMOTO ──
+    const accessRef = ref(db, 'scoutAccess');
+    let invite = null;
+    function renderInvite() {
+      const on = !!invite && invite.exp > Date.now();
+      const url = on ? new URL('scout.html#c=' + invite.code, location.href).href : '';
+      document.getElementById('inv-box').style.display = on ? 'block' : 'none';
+      document.getElementById('inv-info').textContent = on
+        ? 'Valido fino alle ' + new Date(invite.exp).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+        : 'Nessun invito attivo';
+      document.getElementById('inv-link').value = url;
+      const qr = document.getElementById('inv-qr');
+      qr.innerHTML = '';
+      if (on && window.QRCode) new QRCode(qr, { text: url, width: 180, height: 180 });
     }
+    onValue(accessRef, snap => { invite = snap.val(); renderInvite(); });
+    setInterval(() => { if (invite && invite.exp <= Date.now()) { invite = null; renderInvite(); } }, 30000);
+
+    window.inviteCreate = function() {
+      if (invite && invite.exp > Date.now() && !confirm('Il link precedente smetterà di funzionare. Continuare?')) return;
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('');
+      set(accessRef, { code, exp: Date.now() + 4 * 3600 * 1000 }).catch(() => toast('Invito non creato: controlla le regole'));
+    };
+    window.inviteRevoke = function() {
+      remove(accessRef).then(() => toast('Accessi revocati')).catch(() => toast('Revoca non riuscita'));
+    };
+    window.inviteCopy = function() {
+      const i = document.getElementById('inv-link');
+      i.select();
+      const old = () => { document.execCommand('copy'); toast('Link copiato'); };
+      navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Link copiato'), old) : old();
+    };
 
     window.scoutReset = function() {
       if (!confirm('Azzerare tutte le statistiche scout?')) return;

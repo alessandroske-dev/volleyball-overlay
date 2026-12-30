@@ -687,7 +687,7 @@
     appId: "1:643750913822:web:3c1fde3fdceb6a71e3cb0f"
   };
 
-  const app      = initializeApp(firebaseConfig);
+  const app      = initializeApp(firebaseConfig, 'regia');
   const db       = getDatabase(app);
   const auth     = getAuth(app);
   const provider = new GoogleAuthProvider();
